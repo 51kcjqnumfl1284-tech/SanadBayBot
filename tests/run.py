@@ -3,7 +3,9 @@
 import json, subprocess, sys, time, urllib.request, urllib.error, itertools, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TIDB = os.environ.get('TEST_DB') == 'tidb'  # TEST_DB=tidb: قاعدة TiDB مع TLS إلزامي
 DC = ['docker', 'compose', '-p', 'sanadtest', '-f', os.path.join(HERE, 'compose.yml')]
+if TIDB: DC += ['-f', os.path.join(HERE, 'compose.tidb.yml')]
 APP, MOCK = 'http://localhost:8080', 'http://localhost:9111'
 SECRET = 'local-simulation-secret-0123456789'
 ADMIN, USER, OTHER = 8825820386, 111111, 222222
@@ -19,7 +21,8 @@ def http(url, data=None, headers={}):
     except urllib.error.HTTPError as e:
         return e.code, ''
 def sql(q):
-    return dc('exec', '-T', 'db', 'mysql', '-N', '-usanad', '-plocalonly', 'sanad', '-e', q).stdout.strip()
+    cmd = ['client', 'mysql', '-N', '-hdb', '-P4000', '-uroot', 'test'] if TIDB else ['db', 'mysql', '-N', '-usanad', '-plocalonly', 'sanad']
+    return dc('exec', '-T', *cmd, '-e', q).stdout.strip()
 def post(update, secret=SECRET):
     return http(APP + '/webhook.php', json.dumps(update).encode(), {'X-Telegram-Bot-Api-Secret-Token': secret})[0]
 def send(update):

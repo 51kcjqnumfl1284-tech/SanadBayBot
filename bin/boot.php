@@ -16,16 +16,9 @@ $kind = in_array($host, ['localhost', '127.0.0.1'], true) ? 'localhost (no datab
 report($host !== 'localhost', "DB_HOST points to: $kind");
 $up = false;
 $code = 0;
-$connect = function () use ($host) {
-    $c = mysqli_init();
-    mysqli_options($c, MYSQLI_OPT_CONNECT_TIMEOUT, 5);
-    mysqli_real_connect($c, $host, env('DB_USER'), env('DB_PASSWORD'), env('DB_NAME'), (int) env('DB_PORT', 3306));
-    return $c;
-};
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 for ($i = 0; $i < 10 && !$up; $i++) { // تنتظر جاهزية MySQL
     if ($i) { sleep(3); }
-    try { $connect(); $up = true; } catch (Throwable $e) { $code = (int) $e->getCode(); }
+    try { db_open(); $up = true; } catch (Throwable $e) { $code = (int) $e->getCode(); }
 }
 if (!$up) {
     report(false, "mysql error code $code");
@@ -34,7 +27,7 @@ if (!$up) {
     exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/migrate.php') . ' 2>&1', $out, $rc);
     report($rc === 0, 'mysql schema' . ($rc === 0 ? '' : ': ' . implode(' | ', $out)));
     try {
-        $probe = $connect();
+        $probe = db_open();
         mysqli_query($probe, 'CREATE TEMPORARY TABLE sanad_healthcheck (v INT)');
         mysqli_query($probe, 'INSERT INTO sanad_healthcheck VALUES (42)');
         report((int) mysqli_query($probe, 'SELECT v FROM sanad_healthcheck')->fetch_row()[0] === 42, 'mysql write+read (temporary table)');
