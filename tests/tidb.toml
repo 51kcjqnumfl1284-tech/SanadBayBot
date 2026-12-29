@@ -1,0 +1,4 @@
+[security]
+ssl-ca = "/certs/ca.pem"
+ssl-cert = "/certs/cert.pem"
+ssl-key = "/certs/key.pem"

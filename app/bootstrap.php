@@ -29,6 +29,24 @@ foreach (['', '/data', '/files', '/logs', '/locks'] as $d) {
     if (!is_dir(SANAD_STORAGE . $d)) { @mkdir(SANAD_STORAGE . $d, 0700, true); }
 }
 
+/* ---------- اتصال قاعدة البيانات ---------- */
+/** القواعد الخارجية (مثل TiDB Cloud) تشترط TLS */
+function db_ssl() {
+    return in_array(strtolower(env('DB_SSL')), ['1', 'true', 'on', 'required'], true)
+        || substr(env('DB_HOST'), -14) === '.tidbcloud.com';
+}
+function db_ssl_ca() { return env('DB_SSL_CA', '/etc/ssl/certs/ca-certificates.crt'); }
+function db_open() {
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $c = mysqli_init();
+    mysqli_options($c, MYSQLI_OPT_CONNECT_TIMEOUT, 5);
+    if (db_ssl()) { mysqli_ssl_set($c, null, null, db_ssl_ca(), null, null); }
+    mysqli_real_connect($c, env('DB_HOST', 'localhost'), env('DB_USER'), env('DB_PASSWORD'), env('DB_NAME'),
+        (int) env('DB_PORT', 3306), null, db_ssl() ? MYSQLI_CLIENT_SSL : 0);
+    mysqli_set_charset($c, 'utf8mb4');
+    return $c;
+}
+
 /* ---------- السجلات: لا تُكتب الأسرار أبداً ---------- */
 function redact($s) {
     foreach (['BOT_TOKEN', 'DB_PASSWORD', 'WEBHOOK_SECRET', 'CRON_SECRET', 'PROVIDER_1_KEY', 'PROVIDER_2_KEY',

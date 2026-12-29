@@ -1,0 +1,36 @@
+# TiDB (متوافق مع MySQL) باتصال TLS إلزامي، لمحاكاة TiDB Cloud. شهادات مؤقتة تُنشأ عند التشغيل.
+services:
+  certs:
+    image: alpine/openssl
+    entrypoint: sh
+    command:
+      - -c
+      - >
+        cd /certs && openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test-ca -keyout ca.key -out ca.pem &&
+        openssl req -newkey rsa:2048 -nodes -subj /CN=db -keyout key.pem -out req.pem &&
+        printf 'subjectAltName=DNS:db' > ext &&
+        openssl x509 -req -in req.pem -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile ext -out cert.pem &&
+        chmod 644 *.pem
+    volumes: ["certs:/certs"]
+  db:
+    image: pingcap/tidb:v8.5.1
+    environment: !reset {}
+    healthcheck: !reset null
+    command: ["--config=/tidb.toml"]
+    volumes: ["certs:/certs:ro", "./tidb.toml:/tidb.toml:ro"]
+    depends_on: {certs: {condition: service_completed_successfully}}
+  client:
+    image: mysql:8
+    entrypoint: ["sleep", "infinity"]
+  app:
+    depends_on: !override {db: {condition: service_started}, mock: {condition: service_started}}
+    volumes: ["certs:/certs:ro"]
+    environment:
+      DB_PORT: "4000"
+      DB_NAME: test
+      DB_USER: root
+      DB_PASSWORD: ""
+      DB_SSL: "1"
+      DB_SSL_CA: /certs/ca.pem
+volumes:
+  certs:
