@@ -20,6 +20,8 @@ function telegram_base() {
     return ($base !== '' && is_testing()) ? rtrim($base, '/') : 'https://api.telegram.org';
 }
 function bot($method, $datas = []) {
+    if ($method === 'answerCallbackQuery') { $GLOBALS['sanad_answered'] = true; }
+    if (isset($datas['chat_id'])) { $GLOBALS['sanad_replied'][(string) $datas['chat_id']] = true; }
     if (isset($datas['reply_markup'])) {
         $m = json_decode($datas['reply_markup'], true);
         if (isset($m['inline_keyboard'])) {

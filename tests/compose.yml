@@ -1,0 +1,25 @@
+# بيئة اختبار معزولة: قاعدة MySQL مؤقتة ومحاكي. لا توكن ولا مفاتيح حقيقية.
+services:
+  db:
+    image: mysql:8
+    environment: {MYSQL_DATABASE: sanad, MYSQL_USER: sanad, MYSQL_PASSWORD: localonly, MYSQL_ROOT_PASSWORD: localroot}
+    healthcheck: {test: ["CMD","mysqladmin","ping","-h","127.0.0.1","-usanad","-plocalonly"], interval: 3s, retries: 60}
+  mock:
+    image: python:3-alpine
+    command: python -u /mock.py
+    volumes: ["./mock.py:/mock.py:ro"]
+    ports: ["9111:9000"]
+  app:
+    build: ..
+    depends_on: {db: {condition: service_healthy}, mock: {condition: service_started}}
+    ports: ["8080:8080"]
+    environment:
+      APP_ENV: testing
+      TELEGRAM_API_BASE: http://mock:9000
+      DB_HOST: db
+      DB_NAME: sanad
+      DB_USER: sanad
+      DB_PASSWORD: localonly
+      WEBHOOK_SECRET: local-simulation-secret-0123456789
+      PROVIDER_1_URL: http://mock:9000/provider
+      PROVIDER_1_KEY: local-simulation-key

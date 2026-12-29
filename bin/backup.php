@@ -5,7 +5,7 @@ require __DIR__ . '/../app/bootstrap.php';
 umask(0077);
 $dir = rtrim($argv[1] ?? env('BACKUP_DIR', dirname(SANAD_ROOT) . '/sanad_backups'), '/') . '/' . date('Ymd-His');
 if (!mkdir($dir, 0700, true)) { fwrite(STDERR, "تعذر إنشاء المجلد\n"); exit(1); }
-$cmd = ['mysqldump', '--single-transaction', '--default-character-set=utf8mb4', '-h', env('DB_HOST', 'localhost'), '-u', env('DB_USER'), env('DB_NAME')];
+$cmd = ['mysqldump', '--single-transaction', '--default-character-set=utf8mb4', '-h', env('DB_HOST', 'localhost'), '-P', env('DB_PORT', '3306'), '--skip-ssl-verify-server-cert', '-u', env('DB_USER'), env('DB_NAME')];
 $p = proc_open($cmd, [1 => ['file', "$dir/database.sql", 'w'], 2 => STDERR], $pipes, null, ['MYSQL_PWD' => env('DB_PASSWORD'), 'PATH' => getenv('PATH')]);
 if (proc_close($p) !== 0) { fwrite(STDERR, "فشل mysqldump\n"); exit(1); }
 $tar = new PharData("$dir/data.tar");

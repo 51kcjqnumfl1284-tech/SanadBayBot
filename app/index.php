@@ -52,6 +52,14 @@ $update = json_decode($up);
 if (!is_object($update) || !isset($update->update_id)) { exit; }
 $actor = $update->message->from->id ?? $update->callback_query->from->id ?? $update->inline_query->from->id ?? null;
 if ($actor === null) { exit; }
+// حد معدل لكل مستخدم: 60 تحديثاً في الدقيقة (المدير مستثنى)
+if (!in_array((string) $actor, $adminss, true) && !rate_ok($actor, 60, 60)) { exit; }
+// إيقاف دوران زر Telegram إن لم يُرد المعالج على الضغطة
+if (isset($update->callback_query->id)) {
+    register_shutdown_function(function () use ($update) {
+        if (empty($GLOBALS['sanad_answered'])) { bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id]); }
+    });
+}
 // الأوامر والأرصدة في المحادثة الخاصة فقط
 $chat_type = $update->message->chat->type ?? $update->callback_query->message->chat->type ?? 'private';
 if ($chat_type !== 'private') { exit; }
@@ -260,6 +268,11 @@ $ch_sub
     }
 }
 
+// عضو في قائمة المشتركين دون صف في القاعدة (قاعدة جديدة أو منقولة): يُنشأ صفه دون المساس بغيره
+if (($message->text ?? null) && in_array($id, $exmembers) && !$sql->sql_select('users', 'user', $id)) {
+    $sql->sql_write('users', ['coin' => 0, 'user' => $id, 'spent' => 0, 'charge' => 0, 'mycoin' => 'usd', 'fromuser' => 'None', 'coinfromuser' => 0]);
+}
+
 if ($message->text && !in_array($id, $exmembers)) {
     data_append('members.txt', $id);
     $all = count(array_filter($exmembers)) + 1;
@@ -294,6 +307,16 @@ if($message->text ?? null){
             return;
         }
     }
+}
+
+function help_text() {
+    global $config, $name_bot;
+    $help = (string) ($config->help ?? '');
+    return $help !== '' ? $help : "📘 تعليمات $name_bot\n\n1) اختر «خدماتنا» ثم المنصة والخدمة\n2) أرسل الرابط ثم العدد (من مضاعفات 10)\n3) راجع السعر ثم أكد الطلب\n\n♻️ سياسة الرصيد\n• إذا ألغى المزود الطلب يعود المبلغ كاملاً إلى رصيدك\n• إذا اكتمل جزئياً يعود رصيد الكمية المتبقية\n\n⚠️ تنبيهات\n• لا تطلب للرابط نفسه قبل اكتمال طلبه السابق\n• تأكد من صحة الرابط وأن الحساب عام\n• مدة التنفيذ تختلف حسب الخدمة والمزود";
+}
+function help_rows() {
+    global $add_balance;
+    return [[['text' => "💬︙الدعم", 'url' => $add_balance]], [['text' => "إلغاء ورجوع", 'callback_data' => "back2"]]];
 }
 
 function get_serv($file, $serv){
@@ -455,6 +478,12 @@ if ($update->message) {
             'disable_web_page_preview' => true,
             'reply_markup' => json_encode(['inline_keyboard' => $start])
         ]);
+        return;
+    }
+
+    if ($extext[0] === '/help') {
+        state_put('data.json', "$id", null);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => help_text(), 'reply_markup' => json_encode(['inline_keyboard' => help_rows()])]);
         return;
     }
 
@@ -700,7 +729,7 @@ if ($update->message) {
         if (in_array($id, $adminss)) {
         $json = data_json('admin.json', true);
         $get_json = data_json('admin.json');
-        if ($text == 'م') {
+        if ($text == 'م' || $text == '/admin') {
             $lines = '';
             for ($n = 1; $n <= 6; $n++) {
                 $p = provider($n);
@@ -711,7 +740,7 @@ if ($update->message) {
             $pend = count($sql->query("SELECT id FROM sanad_order_intents WHERE status='unknown'"));
             bot('sendMessage', [
                 'chat_id' => $chat_id,
-                'text' => "⚙️ لوحة إدارة سند باي\n\nأرصدة المزودين:\n$lines\nطلبات تحتاج مراجعة : $pend  /pending\n\nتشغيل البوت : /run\nتعطيل البوت : /stop\n\nتشغيل الاشتراك : /runchannel\nتعطيل الاشتراك : /stopchannel\n\nحظر عضو : /ban id\nإلغاء الحظر : /unban id\nتوثيق عضو : /pro id\n\nمعلومات عضو : /get_user id\nمعلومات خدمة : /get_serv #id",
+                'text' => "⚙️ لوحة إدارة سند باي\n\nأرصدة المزودين:\n$lines\nطلبات تحتاج مراجعة : $pend  /pending\n\nتشغيل البوت : /run\nتعطيل البوت : /stop\n\nتشغيل الاشتراك : /runchannel\nتعطيل الاشتراك : /stopchannel\n\nحظر عضو : /ban id\nإلغاء الحظر : /unban id\nتوثيق عضو : /pro id\n\nمعلومات عضو : /get_user id\nسجل العمليات : /ledger أو /ledger id\nمعلومات خدمة : /get_serv #id",
                 'reply_markup' => json_encode(['inline_keyboard' => $admin_button])
             ]);
             return;
@@ -753,8 +782,21 @@ if ($update->message) {
             bot('sendMessage', ['chat_id' => $extext[1], 'text' => "✅ تم التحقق من حسابك. أرسل /start للمتابعة"]);
             return;
         }
+        if ($extext[0] == '/ledger') {
+            $who = $extext[1] ?? '';
+            $rows = is_user_id($who)
+                ? $sql->query('SELECT * FROM sanad_ledger WHERE user=? ORDER BY id DESC LIMIT 20', [$who])
+                : $sql->query('SELECT * FROM sanad_ledger ORDER BY id DESC LIMIT 20');
+            $out = '';
+            foreach ($rows as $r) {
+                $out .= "\n#{$r['id']} · {$r['created_at']} · عضو {$r['user']}\n{$r['reason']} : " . (float) $r['delta'] . "$ ← الرصيد " . (float) $r['balance_after'] . "$\n";
+            }
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => $out === '' ? "لا توجد عمليات بعد" : "🧾 آخر العمليات\n$out"]);
+            return;
+        }
         if($extext[0] == '/get_user'){
-            $us = $sql->sql_select('users', 'user', $extext[1]);
+            $us = $sql->sql_select('users', 'user', $extext[1] ?? '');
+            if (!$us) { bot('sendMessage', ['chat_id' => $chat_id, 'text' => "❌ العضو غير موجود. الصيغة: /get_user id"]); return; }
             #coin,user,spent,charge
             $coin = $us['coin'];
             $charge = $us['charge'];
@@ -779,7 +821,8 @@ if ($update->message) {
             return;  
         }
         if($extext[0] == '/get_serv'){
-            $us = $sql->sql_select('serv', 'codeserv', $extext[1]);
+            $us = $sql->sql_select('serv', 'codeserv', $extext[1] ?? '');
+            if (!$us) { bot('sendMessage', ['chat_id' => $chat_id, 'text' => "❌ الخدمة غير موجودة. الصيغة: /get_serv #code"]); return; }
             $name = $us['name'];
             $code = $us['code'];
             $cap = $us['caption'];
@@ -824,12 +867,12 @@ if ($update->message) {
             'addserv5' => 'is_amount', 'addbalance2' => function ($v) { return is_amount($v) && $v > 0; },
             'delbalance2' => function ($v) { return is_amount($v) && $v > 0; }];
         $state_now = $get_json->data ?? null;
-        if ($text && $text[0] !== '/' && $text !== 'م' && isset($rules[$state_now]) && !$rules[$state_now]($text)) {
+        if (strlen((string) $text) && $text[0] !== '/' && $text !== 'م' && isset($rules[$state_now]) && !$rules[$state_now]($text)) {
             bot('sendMessage', ['chat_id' => $chat_id, 'text' => "❌ قيمة غير صالحة، أعد الإرسال أو اضغط إلغاء.",
                 'reply_markup' => json_encode(['inline_keyboard' => $back])]);
             return;
         }
-        if($text && $get_json->data == 'addsub'){
+        if (strlen((string) $text) && $get_json->data == 'addsub'){
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $json_config["channel"] = $text;
@@ -879,7 +922,7 @@ if ($update->message) {
         /*
         * start
         */
-        if ($text and $get_json->data == 'addstart') {
+        if (strlen((string) $text) && $get_json->data == 'addstart') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $json_config["start"] = $text;
@@ -896,7 +939,7 @@ if ($update->message) {
         /*
         * نقاط الدخول
         */
-        if ($text and $get_json->data == 'addinvite') {
+        if (strlen((string) $text) && $get_json->data == 'addinvite') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             if(isint($text)){
@@ -915,7 +958,7 @@ if ($update->message) {
         /*
         * الدليل
         */
-        if ($text and $get_json->data == 'addhelp') {
+        if (strlen((string) $text) && $get_json->data == 'addhelp') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $json_config["help"] = $text;
@@ -932,7 +975,7 @@ if ($update->message) {
         /*
         * إضافة رصيد
         */
-        if ($text and $get_json->data == 'addbalance') {
+        if (strlen((string) $text) && $get_json->data == 'addbalance') {
             if(!in_array($text, $exmembers)){
                 bot('sendMessage', [
                     'chat_id' => $chat_id,
@@ -960,7 +1003,7 @@ if ($update->message) {
         }
 
 
-        if ($text and $get_json->data == 'addbalance2') {
+        if (strlen((string) $text) && $get_json->data == 'addbalance2') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $gg = (string) $get_json->id;
@@ -1008,7 +1051,7 @@ if ($update->message) {
         /*
         * حذف رصيد
         */
-        if ($text and $get_json->data == 'delbalance') {
+        if (strlen((string) $text) && $get_json->data == 'delbalance') {
             if(!in_array($text, $exmembers)){
                 bot('sendMessage', [
                     'chat_id' => $chat_id,
@@ -1034,7 +1077,7 @@ if ($update->message) {
                 ])
             ]);
         }
-        if ($text and $get_json->data == 'delbalance2') {
+        if (strlen((string) $text) && $get_json->data == 'delbalance2') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $gg = (string) $get_json->id;
@@ -1056,7 +1099,7 @@ if ($update->message) {
         /*
         * نسبة التحويل
         */
-        if ($text and $get_json->data == 'sel') {
+        if (strlen((string) $text) && $get_json->data == 'sel') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $json_config["sel"] = $text;
@@ -1074,7 +1117,7 @@ if ($update->message) {
         /*
         * أدنى حد للتحويل
         */
-        if ($text and $get_json->data == 'selmin') {
+        if (strlen((string) $text) && $get_json->data == 'selmin') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $json_config["selmin"] = $text;
@@ -1094,7 +1137,7 @@ if ($update->message) {
         * إضافة قسم
         */
 
-        if ($text and $get_json->data == 'addcoll') {
+        if (strlen((string) $text) && $get_json->data == 'addcoll') {
             $json["data"] = 'addcoll2';
             $json["name"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1109,7 +1152,7 @@ if ($update->message) {
                 ])
             ]);
         }
-        if ($text and $get_json->data == 'addcoll2') {
+        if (strlen((string) $text) && $get_json->data == 'addcoll2') {
             $json["data"] = 'addcoll3';
             $json["caption"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1158,7 +1201,7 @@ if ($update->message) {
         /*
         * إضافة قسم عادي
         */
-        if ($text and $get_json->data == 'adddivi1') {
+        if (strlen((string) $text) && $get_json->data == 'adddivi1') {
             $json["data"] = 'adddivi2';
             $json["name"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1174,7 +1217,7 @@ if ($update->message) {
             ]);
         }
 
-        if ($text and $get_json->data == 'adddivi2') {
+        if (strlen((string) $text) && $get_json->data == 'adddivi2') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $code = rand_text();
@@ -1198,7 +1241,7 @@ if ($update->message) {
         /*
         * إضافة خدمة
         */
-        if ($text and $get_json->data == 'addserv1') {
+        if (strlen((string) $text) && $get_json->data == 'addserv1') {
             $json["data"] = 'addserv2';
             $json["name"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1213,7 +1256,7 @@ if ($update->message) {
                 ])
             ]);
         }
-        if ($text and $get_json->data == 'addserv2') {
+        if (strlen((string) $text) && $get_json->data == 'addserv2') {
             $json["data"] = 'addserv3';
             $json["num"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1230,7 +1273,7 @@ if ($update->message) {
                 ])
             ]);
         }
-        if ($text and $get_json->data == 'addserv3') {
+        if (strlen((string) $text) && $get_json->data == 'addserv3') {
             $json["data"] = 'addserv4';
             $json["api"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1245,7 +1288,7 @@ if ($update->message) {
                 ])
             ]);
         }
-        if ($text and $get_json->data == 'addserv4') {
+        if (strlen((string) $text) && $get_json->data == 'addserv4') {
             $json["data"] = 'addserv5';
             $json["caption"] = $text;
             data_write('admin.json', json_encode($json));
@@ -1260,7 +1303,7 @@ if ($update->message) {
                 ])
             ]);
         }
-        if ($text and $get_json->data == 'addserv5') {
+        if (strlen((string) $text) && $get_json->data == 'addserv5') {
             $json["data"] = null;
             data_write('admin.json', json_encode($json));
             $codeserv = rand_text();
@@ -1800,16 +1843,11 @@ if ($data) {
         ]);
     }
     if($data == 'help'){
-        $help = (string) ($config->help ?? '');
-        if ($help === '') {
-            $help = "📘 تعليمات $name_bot\n\n1) اختر «خدماتنا» ثم المنصة والخدمة\n2) أرسل الرابط ثم العدد (من مضاعفات 10)\n3) راجع السعر ثم أكد الطلب\n\n♻️ سياسة الرصيد\n• إذا ألغى المزود الطلب يعود المبلغ كاملاً إلى رصيدك\n• إذا اكتمل جزئياً يعود رصيد الكمية المتبقية\n\n⚠️ تنبيهات\n• لا تطلب للرابط نفسه قبل اكتمال طلبه السابق\n• تأكد من صحة الرابط وأن الحساب عام\n• مدة التنفيذ تختلف حسب الخدمة والمزود";
-        }
-        $rows = [[['text' => "💬︙الدعم", 'url' => $add_balance]], [['text' => "إلغاء ورجوع", 'callback_data' => "back2"]]];
         bot('editmessagetext', [
             'chat_id' => $chat_id2,
             'message_id' => $message_id2,
-            'text' => $help,
-            'reply_markup' => json_encode(['inline_keyboard' => $rows])
+            'text' => help_text(),
+            'reply_markup' => json_encode(['inline_keyboard' => help_rows()])
         ]);
     }
     /**
@@ -2319,3 +2357,7 @@ if ($data) {
     }
 }
 
+// لا تُترك رسالة نصية دون رد
+if ($message && ($message->text ?? '') !== '' && empty($GLOBALS['sanad_replied'][(string) $chat_id])) {
+    bot('sendMessage', ['chat_id' => $chat_id, 'text' => "لم أفهم رسالتك 🤍\nاضغط /start للقائمة الرئيسية أو /help للتعليمات."]);
+}
