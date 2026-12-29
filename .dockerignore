@@ -1,0 +1,7 @@
+.git
+.railway
+.env
+.env.*
+storage/*/*
+!storage/*/.gitkeep
+docker-compose.yml

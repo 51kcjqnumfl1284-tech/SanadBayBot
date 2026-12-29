@@ -1,0 +1,4 @@
+.env
+.railway/
+storage/*/*
+!storage/*/.gitkeep
