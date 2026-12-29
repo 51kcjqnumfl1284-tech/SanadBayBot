@@ -1,6 +1,8 @@
 FROM php:8.3-apache
 
-RUN docker-php-ext-install mysqli
+# mariadb-client: لازم لـ bin/backup.php و bin/restore.php
+RUN docker-php-ext-install mysqli \
+ && apt-get update && apt-get install -y --no-install-recommends default-mysql-client && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www/html
 COPY . .
@@ -13,6 +15,4 @@ RUN sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-availabl
  && a2enconf sanad && a2enmod rewrite
 
 ENV PORT=8080
-# A volume mounted on storage/ is owned by root, so fix ownership at start.
-# Railway failed to boot with "More than one MPM loaded": keep only prefork (required by mod_php).
-CMD ["sh", "-c", "rm -f /etc/apache2/mods-enabled/mpm_event.* /etc/apache2/mods-enabled/mpm_worker.* && a2enmod -q mpm_prefork && mkdir -p storage && chown -R www-data:www-data storage && { su -s /bin/sh www-data -c 'php bin/startup-check.php' || true; } && exec apache2-foreground"]
+CMD ["sh", "bin/start.sh"]

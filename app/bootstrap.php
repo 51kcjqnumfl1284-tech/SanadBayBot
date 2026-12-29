@@ -41,7 +41,7 @@ function redact($s) {
 function log_event($level, $message, array $ctx = []) {
     $line = date('c') . " [$level] " . $message . ($ctx ? ' ' . json_encode($ctx, JSON_UNESCAPED_UNICODE) : '');
     @file_put_contents(SANAD_STORAGE . '/logs/app-' . date('Y-m') . '.log', redact($line) . "\n", FILE_APPEND | LOCK_EX);
-    if (PHP_SAPI !== 'cli') { error_log(redact($line)); } // يظهر في سجلات Railway أيضاً
+    error_log(redact($line)); // يظهر في سجلات Railway
 }
 ini_set('display_errors', '0');
 error_reporting(env('SANAD_DEBUG') ? E_ALL : (E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR));
@@ -88,6 +88,17 @@ function data_remove_line($name, $value) {
     $left = array_filter(data_lines($name), function ($l) use ($value) { return $l !== (string) $value; });
     data_write($name, $left ? implode("\n", $left) . "\n" : '');
     flock($lock, LOCK_UN);
+}
+
+/** true ما دام المستخدم ضمن الحد المسموح */
+function rate_ok($user, $max, $window) {
+    $h = fopen(SANAD_STORAGE . '/locks/rate_' . preg_replace('/\D/', '', (string) $user), 'c+');
+    if (!$h || !flock($h, LOCK_EX)) { return true; }
+    $times = array_filter(explode(',', (string) stream_get_contents($h)), function ($t) use ($window) { return (int) $t > time() - $window; });
+    $ok = count($times) < $max;
+    if ($ok) { $times[] = time(); }
+    ftruncate($h, 0); rewind($h); fwrite($h, implode(',', $times)); fclose($h);
+    return $ok;
 }
 
 /* ---------- المدخلات ---------- */

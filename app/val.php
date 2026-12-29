@@ -8,7 +8,8 @@ $adminss = array_values(array_unique(array_filter(array_map('trim',
     explode(',', $admin_id . ',' . env('EXTRA_ADMIN_IDS'))), 'is_user_id'))); #الأدمنز
 $dev = $admin_id; #مستلم إشعارات المدير الرئيسي
 
-$bot_username = ltrim(env('BOT_USERNAME'), '@');
+// الاسم الحقيقي من getMe (يكتبه bin/boot.php) له الأولوية على متغير البيئة
+$bot_username = ltrim(trim(data_read('bot_username.txt')) ?: env('BOT_USERNAME'), '@');
 $add_balance = env('SUPPORT_URL'); #التواصل للشحن
 $ch_bot = env('BOT_CHANNEL_URL'); #قناة البوت
 $channel = env('ORDERS_CHANNEL_URL'); #رابط قناة الطلبات
