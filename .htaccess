@@ -1,0 +1,5 @@
+# إن تعذر توجيه النطاق إلى public/ : يمنع كل شيء خارجها
+Options -Indexes
+RewriteEngine On
+RewriteRule ^public/(webhook|cron)\.php$ - [L]
+RewriteRule .* - [F,L]

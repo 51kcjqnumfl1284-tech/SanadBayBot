@@ -1,0 +1,84 @@
+-- SANAD BAY — مخطط مستنتج من استعلامات الشيفرة (لم يُرفق ملف SQL أصلي).
+-- آمن للتكرار: لا يحذف ولا يعدل جدولاً موجوداً.
+CREATE TABLE IF NOT EXISTS users (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user` VARCHAR(20) NOT NULL,
+  coin DECIMAL(20,8) NOT NULL DEFAULT 0,
+  spent DECIMAL(20,8) NOT NULL DEFAULT 0,
+  charge DECIMAL(20,8) NOT NULL DEFAULT 0,
+  mycoin VARCHAR(8) NOT NULL DEFAULT 'usd',
+  fromuser VARCHAR(20) NOT NULL DEFAULT 'None',
+  coinfromuser DECIMAL(20,8) NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_user (`user`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS order_waiting (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user` VARCHAR(20) NOT NULL,
+  caption TEXT NOT NULL,
+  ms_user BIGINT NULL,
+  ms_channel BIGINT NULL,
+  order_id VARCHAR(64) NOT NULL,
+  api VARCHAR(4) NOT NULL,
+  price DECIMAL(20,8) NOT NULL,
+  num_order INT UNSIGNED NOT NULL,
+  link VARCHAR(500) NOT NULL,
+  KEY k_order (api, order_id),
+  KEY k_link (link(190))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS order_done (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user` VARCHAR(20) NOT NULL,
+  type VARCHAR(20) NOT NULL,
+  caption TEXT NOT NULL,
+  api VARCHAR(4) NOT NULL,
+  price DECIMAL(20,8) NOT NULL,
+  order_id VARCHAR(64) NOT NULL,
+  remains DECIMAL(20,0) NOT NULL DEFAULT 0,
+  num_order INT UNSIGNED NOT NULL,
+  KEY k_user (`user`), KEY k_type (type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS buttons (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL, name VARCHAR(200) NOT NULL, caption TEXT NOT NULL,
+  KEY k_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS divi (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL, name VARCHAR(200) NOT NULL, codedivi VARCHAR(20) NOT NULL, caption TEXT NOT NULL,
+  KEY k_code (code), KEY k_parent (codedivi)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS serv (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(20) NOT NULL, name VARCHAR(200) NOT NULL, codeserv VARCHAR(20) NOT NULL,
+  num VARCHAR(20) NOT NULL, api VARCHAR(4) NOT NULL, caption TEXT NOT NULL, precent DECIMAL(10,4) NOT NULL DEFAULT 0,
+  KEY k_code (code), KEY k_serv (codeserv)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- جداول سند باي الجديدة (إضافية فقط)
+CREATE TABLE IF NOT EXISTS sanad_order_intents (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user` VARCHAR(20) NOT NULL, api VARCHAR(4) NOT NULL, serv_num VARCHAR(20) NOT NULL,
+  link VARCHAR(500) NOT NULL, active_link CHAR(64) NULL,
+  quantity INT UNSIGNED NOT NULL, price DECIMAL(20,8) NOT NULL,
+  status VARCHAR(10) NOT NULL, provider_order_id VARCHAR(64) NULL, caption TEXT NULL, error VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_active_link (active_link), KEY k_status (status), KEY k_provider (api, provider_order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sanad_ledger (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user` VARCHAR(20) NOT NULL, delta DECIMAL(20,8) NOT NULL, balance_after DECIMAL(20,8) NOT NULL,
+  reason VARCHAR(30) NOT NULL, ref VARCHAR(100) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY k_user (`user`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS sanad_processed_updates (
+  update_id BIGINT UNSIGNED PRIMARY KEY,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

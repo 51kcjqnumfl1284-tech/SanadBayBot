@@ -1,0 +1,2 @@
+-- التراجع عن جداول سند باي الإضافية فقط. خذ نسخة احتياطية أولاً: يُفقد سجل الأرصدة والطلبات المعلقة.
+-- DROP TABLE sanad_order_intents, sanad_ledger, sanad_processed_updates;
