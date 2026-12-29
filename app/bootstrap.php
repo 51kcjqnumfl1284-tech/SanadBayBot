@@ -41,6 +41,7 @@ function redact($s) {
 function log_event($level, $message, array $ctx = []) {
     $line = date('c') . " [$level] " . $message . ($ctx ? ' ' . json_encode($ctx, JSON_UNESCAPED_UNICODE) : '');
     @file_put_contents(SANAD_STORAGE . '/logs/app-' . date('Y-m') . '.log', redact($line) . "\n", FILE_APPEND | LOCK_EX);
+    error_log(redact($line)); // يظهر في سجلات Railway
 }
 ini_set('display_errors', '0');
 error_reporting(env('SANAD_DEBUG') ? E_ALL : (E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR));

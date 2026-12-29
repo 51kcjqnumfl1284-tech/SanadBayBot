@@ -13,5 +13,5 @@ RUN sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-availabl
  && a2enconf sanad && a2enmod rewrite
 
 ENV PORT=8080
-# A volume mounted on storage/ is owned by root, so fix ownership at start.
-CMD ["sh", "-c", "mkdir -p storage && chown -R www-data:www-data storage && exec apache2-foreground"]
+# A volume mounted on storage/ is owned by root, so start.sh fixes ownership.
+CMD ["sh", "bin/start.sh"]
