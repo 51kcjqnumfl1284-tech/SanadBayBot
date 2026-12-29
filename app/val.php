@@ -2,7 +2,7 @@
 /** SANAD BAY - الهوية والإعدادات. القيم السرية والروابط تُقرأ من .env */
 require_once __DIR__ . '/bootstrap.php';
 
-$API_KEY = env('BOT_TOKEN');
+$API_KEY = env('BOT_TOKEN');9190283968:AAEzxV9k5DAiS_vsK4tX1o0Kdg3ifJ5HScY
 $admin_id = env('ADMIN_ID', '8825820386'); #المدير الرئيسي
 $adminss = array_values(array_unique(array_filter(array_map('trim',
     explode(',', $admin_id . ',' . env('EXTRA_ADMIN_IDS'))), 'is_user_id'))); #الأدمنز
